@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Deadline Desk</title>
+<meta name="theme-color" content="#12161D">
+
+<!-- PWA hookup: manifest + icon so "Add to Home Screen" gives it a real app icon -->
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ============================================================
+   1. DESIGN TOKENS — change these to reskin the whole app
+   ============================================================ */
+:root{
+  --ink:#12161D; --panel:#1B222B; --panel-hi:#212A34; --line:#2B3441;
+  --paper:#EAE6DA; --paper-dim:#9AA3AE;
+  --teal:#4FB3A5; --amber:#E3A857; --red:#E2574C;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--ink); color:var(--paper);
+  font-family:'Inter',system-ui,sans-serif;
+  min-height:100vh;
+  padding:24px 16px 100px; /* extra bottom padding for the tab bar */
+  padding-top:calc(24px + env(safe-area-inset-top,0px));
+  padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));
+}
+.wrap{max-width:920px;margin:0 auto;}
+
+/* ============================================================
+   2. HEADER
+   ============================================================ */
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:24px;flex-wrap:wrap;}
+h1{font-family:'Fraunces',serif;font-weight:600;font-size:clamp(26px,4vw,36px);margin:0 0 4px;letter-spacing:-0.01em;}
+header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-height:1.5;}
+.btn{
+  background:var(--teal); color:#0E211E; border:none; font-family:'Inter',sans-serif;
+  font-weight:600; font-size:14px; padding:11px 18px; border-radius:8px; cursor:pointer;
+  transition:transform .12s ease, background .12s ease; white-space:nowrap;
+}
+.btn:hover{background:#63C3B6;}
+.btn:active{transform:scale(0.97);}
+.btn.secondary{background:var(--panel-hi);color:var(--paper);border:1px solid var(--line);}
+.btn.secondary:hover{background:var(--panel);}
+.btn.danger-outline{background:transparent;border:1px solid var(--red);color:var(--red);}
+
+/* ============================================================
+   3. BOTTOM TAB NAVIGATION
+   ============================================================ */
+.tabbar{
+  position:fixed; left:0; right:0; bottom:0;
+  background:var(--panel); border-top:1px solid var(--line);
+  display:flex; padding:8px calc(8px + env(safe-area-inset-left,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-right,0px));
+  z-index:20;
+}
+.tab-btn{
+  flex:1; background:none; border:none; color:var(--paper-dim);
+  font-family:'Inter',sans-serif; font-size:11px; font-weight:600;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  padding:8px 4px; border-radius:10px; cursor:pointer;
+}
+.tab-btn .tab-icon{font-size:19px;}
+.tab-btn.active{color:var(--teal); background:var(--panel-hi);}
+
+.panel{display:none;}
+.panel.active{display:block;}
+
+/* ============================================================
+   4. FILTER CHIPS (deadlines tab)
+   ============================================================ */
+.filters{display:flex;gap:8px;margin-bottom:24px;flex-wrap:wrap;}
+.filter-chip{
+  background:transparent;border:1px solid var(--line);color:var(--paper-dim);
+  padding:7px 14px;border-radius:100px;font-size:13px;cursor:pointer;transition:.12s ease;
+}
+.filter-chip.active{background:var(--panel-hi);border-color:var(--teal);color:var(--paper);}
+
+/* ============================================================
+   5. DAY GROUPS + CARDS (deadlines tab)
+   ============================================================ */
+.day-group{margin-bottom:26px;}
+.day-heading{
+  font-family:'Fraunces',serif;font-weight:600;font-size:16px;color:var(--paper-dim);
+  margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);
+  display:flex;align-items:baseline;gap:10px;
+}
+.day-heading .day-heading-date{font-size:12px;font-weight:500;opacity:.7;}
+.day-heading.overdue{color:var(--red);border-bottom-color:var(--red);}
+.day-heading.today{color:var(--teal);border-bottom-color:var(--teal);}
+.grid{display:flex;flex-direction:column;gap:10px;}
+.card{
+  position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  padding:16px 20px 16px 22px;display:flex;justify-content:space-between;align-items:center;
+  gap:16px;flex-wrap:wrap;overflow:hidden;
+}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--urgency,var(--teal));}
+.card.done{opacity:.45;}
+.card.done .card-left .subj{text-decoration:line-through;}
+.card-left{min-width:0;}
+.subj{font-family:'Fraunces',serif;font-weight:600;font-size:18px;margin:0 0 4px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
+.badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:100px;background:var(--panel-hi);color:var(--paper-dim);border:1px solid var(--line);}
+.due-line{font-size:13px;color:var(--paper-dim);margin:0;}
+.card-right{display:flex;align-items:center;gap:16px;flex-shrink:0;}
+.countdown{font-family:'JetBrains Mono',monospace;font-size:21px;font-weight:600;color:var(--urgency,var(--teal));min-width:140px;text-align:right;}
+.countdown small{display:block;font-family:'Inter',sans-serif;font-size:11px;font-weight:500;color:var(--paper-dim);text-align:right;margin-top:2px;}
+.card-actions{display:flex;gap:8px;}
+.icon-btn{
+  background:transparent;border:1px solid var(--line);color:var(--paper-dim);width:34px;height:34px;
+  border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;transition:.12s ease;
+}
+.icon-btn:hover{border-color:var(--paper-dim);color:var(--paper);}
+.icon-btn.done-btn:hover{border-color:var(--teal);color:var(--teal);}
+.icon-btn.del-btn:hover{border-color:var(--red);color:var(--red);}
+
+.empty{text-align:center;padding:60px 20px;color:var(--paper-dim);border:1px dashed var(--line);border-radius:12px;}
+.empty p{margin:0 0 16px;font-size:14px;}
+
+/* notification permission banner */
+.notif-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:20px;
+}
+.notif-banner p{margin:0;font-size:13px;color:var(--paper-dim);}
+
+/* ============================================================
+   6. TIMETABLE TAB
+   ============================================================ */
+.day-col-heading{font-family:'Fraunces',serif;font-weight:600;font-size:16px;margin:0 0 10px;color:var(--paper);}
+.class-row{
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap;
+}
+.class-row .info{min-width:0;}
+.class-row .subj-name{font-weight:600;font-size:15px;margin:0 0 2px;}
+.class-row .meta{font-size:12px;color:var(--paper-dim);margin:0;}
+.timetable-week{display:flex;flex-direction:column;gap:22px;}
+
+/* ============================================================
+   7. FOCUS TIMER TAB
+   ============================================================ */
+.focus-wrap{display:flex;flex-direction:column;align-items:center;gap:22px;padding:20px 0 10px;}
+.focus-ring{
+  position:relative;width:230px;height:230px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:conic-gradient(var(--teal) calc(var(--pct,0)*1%), var(--panel) 0);
+}
+.focus-ring::before{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--ink);}
+.focus-time{position:relative;font-family:'JetBrains Mono',monospace;font-size:40px;font-weight:700;z-index:1;}
+.focus-controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+.preset-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
+.preset-row button{
+  background:var(--panel);border:1px solid var(--line);color:var(--paper-dim);
+  padding:8px 14px;border-radius:100px;font-size:13px;cursor:pointer;
+}
+.preset-row button.selected{border-color:var(--teal);color:var(--teal);background:var(--panel-hi);}
+.focus-subject{width:100%;max-width:320px;}
+.session-log{margin-top:10px;font-size:13px;color:var(--paper-dim);text-align:center;}
+
+/* ============================================================
+   8. STATS TAB
+   ============================================================ */
+.stat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:26px;}
+.stat-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;}
+.stat-card .num{font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;color:var(--teal);}
+.stat-card .label{font-size:12px;color:var(--paper-dim);margin-top:4px;}
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.bar-row .bar-label{width:140px;flex-shrink:0;font-size:13px;color:var(--paper-dim);}
+.bar-track{flex:1;height:10px;background:var(--panel);border-radius:6px;overflow:hidden;}
+.bar-fill{height:100%;background:var(--teal);border-radius:6px;}
+.bar-row .bar-val{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--paper-dim);width:60px;text-align:right;flex-shrink:0;}
+
+/* ============================================================
+   9. MODAL (shared by "new deadline" and "new class")
+   ============================================================ */
+.overlay{position:fixed;inset:0;background:rgba(10,13,17,.7);display:none;align-items:center;justify-content:center;padding:20px;z-index:30;}
+.overlay.open{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:100%;max-width:420px;padding:26px 26px 22px;max-height:90vh;overflow-y:auto;}
+.modal h2{font-family:'Fraunces',serif;font-weight:600;font-size:22px;margin:0 0 18px;}
+.field{margin-bottom:16px;}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--paper-dim);margin-bottom:6px;}
+.field input,.field select{
+  width:100%;background:var(--ink);border:1px solid var(--line);color:var(--paper);
+  font-family:'Inter',sans-serif;font-size:14px;padding:10px 12px;border-radius:8px;outline:none;
+}
+.field input:focus,.field select:focus{border-color:var(--teal);}
+.field select{cursor:pointer;}
+#subjectCustom{display:none;margin-top:8px;}
+.two-col{display:flex;gap:10px;}
+.two-col .field{flex:1;}
+.type-row{display:flex;gap:8px;}
+.type-row button{flex:1;background:var(--ink);border:1px solid var(--line);color:var(--paper-dim);padding:9px 6px;border-radius:8px;font-size:13px;cursor:pointer;}
+.type-row button.selected{border-color:var(--teal);color:var(--teal);background:var(--panel-hi);}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;}
+.cancel-btn{background:transparent;border:1px solid var(--line);color:var(--paper-dim);padding:10px 16px;border-radius:8px;font-size:14px;cursor:pointer;}
+.cancel-btn:hover{color:var(--paper);}
+
+@media (max-width:520px){
+  .card{flex-direction:column;align-items:flex-start;}
+  .card-right{width:100%;justify-content:space-between;}
+  .countdown{text-align:left;}
+  .countdown small{text-align:left;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ HEADER (changes per tab via JS) ============ -->
+  <header>
+    <div>
+      <h1 id="pageTitle">Deadline Desk</h1>
+      <p id="pageSubtitle">Every quiz, assignment, and homework you've got — with a clock counting down so nothing sneaks up on you.</p>
+    </div>
+    <button class="btn" id="headerAction">+ New deadline</button>
+  </header>
+
+  <!-- ============ PANEL: DEADLINES ============ -->
+  <section class="panel active" id="panel-deadlines">
+    <div class="notif-banner" id="notifBanner">
+      <p>Turn on reminders and this tab will notify you at 24h, 3h and 30min before a deadline — as long as the app stays open in a tab.</p>
+      <button class="btn secondary" id="enableNotifBtn">Enable reminders</button>
+    </div>
+
+    <div class="filters" id="filters">
+      <button class="filter-chip active" data-filter="active">Pending</button>
+      <button class="filter-chip" data-filter="all">All</button>
+      <button class="filter-chip" data-filter="done">Done</button>
+    </div>
+
+    <div id="listContainer"></div>
+  </section>
+
+  <!-- ============ PANEL: TIMETABLE ============ -->
+  <section class="panel" id="panel-timetable">
+    <div class="timetable-week" id="timetableContainer"></div>
+  </section>
+
+  <!-- ============ PANEL: FOCUS TIMER ============ -->
+  <section class="panel" id="panel-focus">
+    <div class="focus-wrap">
+      <select class="focus-subject" id="focusSubject">
+        <option value="COAL">COAL</option>
+        <option value="Data Structures">Data Structures</option>
+        <option value="Intro to Data Science">Intro to Data Science</option>
+        <option value="Linear Algebra">Linear Algebra</option>
+        <option value="UHQII">UHQII</option>
+        <option value="General study">General study</option>
+      </select>
+
+      <div class="preset-row" id="presetRow">
+        <button type="button" data-mins="25" class="selected">25 min</button>
+        <button type="button" data-mins="45">45 min</button>
+        <button type="button" data-mins="60">60 min</button>
+        <button type="button" data-mins="5">5 min break</button>
+      </div>
+
+      <div class="focus-ring" id="focusRing" style="--pct:0">
+        <div class="focus-time" id="focusTime">25:00</div>
+      </div>
+
+      <div class="focus-controls">
+        <button class="btn" id="focusStartBtn">Start</button>
+        <button class="btn secondary" id="focusPauseBtn" style="display:none;">Pause</button>
+        <button class="btn secondary" id="focusResetBtn">Reset</button>
+      </div>
+
+      <p class="session-log" id="sessionLog"></p>
+    </div>
+  </section>
+
+  <!-- ============ PANEL: STATS ============ -->
+  <section class="panel" id="panel-stats">
+    <div class="stat-cards" id="statCards"></div>
+    <h2 class="day-col-heading">Study time by subject (last 7 days)</h2>
+    <div id="subjectBars"></div>
+  </section>
+
+</div>
+
+<!-- ============ BOTTOM TAB BAR ============ -->
+<nav class="tabbar" id="tabbar">
+  <button class="tab-btn active" data-panel="deadlines"><span class="tab-icon">⏰</span>Deadlines</button>
+  <button class="tab-btn" data-panel="timetable"><span class="tab-icon">🗓️</span>Timetable</button>
+  <button class="tab-btn" data-panel="focus"><span class="tab-icon">🎯</span>Focus</button>
+  <button class="tab-btn" data-panel="stats"><span class="tab-icon">📊</span>Stats</button>
+</nav>
+
+<!-- ============ MODAL: NEW DEADLINE ============ -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2>New deadline</h2>
+    <div class="field">
+      <label for="subjectSelect">Subject</label>
+      <!-- EDIT ME: add/remove your own courses here -->
+      <select id="subjectSelect">
+        <option value="COAL">COAL</option>
+        <option value="Data Structures">Data Structures</option>
+        <option value="Intro to Data Science">Intro to Data Science</option>
+        <option value="Linear Algebra">Linear Algebra</option>
+        <option value="UHQII">UHQII</option>
+        <option value="__other__">Other (type below)</option>
+      </select>
+      <input id="subjectCustom" placeholder="Type subject name" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Type</label>
+      <div class="type-row" id="typeRow">
+        <button type="button" data-type="Quiz">Quiz</button>
+        <button type="button" data-type="Assignment">Assignment</button>
+        <button type="button" data-type="Homework">Homework</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="noteInput">Note (optional)</label>
+      <input id="noteInput" placeholder="e.g. Chapters 4–6, bring calculator" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="dueInput">Due date &amp; time</label>
+      <input id="dueInput" type="datetime-local">
+    </div>
+    <div class="modal-actions">
+      <button class="cancel-btn" id="cancelBtn">Cancel</button>
+      <button class="btn" id="saveBtn">Save deadline</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: NEW CLASS (timetable) ============ -->
+<div class="overlay" id="classOverlay">
+  <div class="modal">
+    <h2>New class</h2>
+    <div class="field">
+      <label for="classSubjectSelect">Subject</label>
+      <select id="classSubjectSelect">
+        <option value="COAL">COAL</option>
+        <option value="Data Structures">Data Structures</option>
+        <option value="Intro to Data Science">Intro to Data Science</option>
+        <option value="Linear Algebra">Linear Algebra</option>
+        <option value="UHQII">UHQII</option>
+        <option value="__other__">Other (type below)</option>
+      </select>
+      <input id="classSubjectCustom" placeholder="Type subject name" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="classDay">Day of week</label>
+      <select id="classDay">
+        <option value="1">Monday</option>
+        <option value="2">Tuesday</option>
+        <option value="3">Wednesday</option>
+        <option value="4">Thursday</option>
+        <option value="5">Friday</option>
+        <option value="6">Saturday</option>
+        <option value="0">Sunday</option>
+      </select>
+    </div>
+    <div class="two-col">
+      <div class="field">
+        <label for="classStart">Start time</label>
+        <input id="classStart" type="time">
+      </div>
+      <div class="field">
+        <label for="classEnd">End time</label>
+        <input id="classEnd" type="time">
+      </div>
+    </div>
+    <div class="field">
+      <label for="classLocation">Location (optional)</label>
+      <input id="classLocation" placeholder="e.g. Room 204" autocomplete="off">
+    </div>
+    <div class="modal-actions">
+      <button class="cancel-btn" id="classCancelBtn">Cancel</button>
+      <button class="btn" id="classSaveBtn">Save class</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   DEADLINE DESK — app logic
+   Everything lives in localStorage — nothing leaves this device.
+   Organized into sections: STORAGE, HELPERS, DEADLINES, TIMETABLE,
+   FOCUS TIMER, STATS, NOTIFICATIONS, NAVIGATION.
+   ================================================================ */
+(function(){
+
+  /* ----------------------------------------------------------
+     0. STORAGE KEYS + STATE
+     ---------------------------------------------------------- */
+  const KEYS = {
+    tasks: 'deadlineDesk.tasks.v1',
+    timetable: 'deadlineDesk.timetable.v1',
+    sessions: 'deadlineDesk.focusSessions.v1'
+  };
+  let tasks = [];
+  let timetable = [];
+  let sessions = [];
+
+  function loadAll(){
+    try{ tasks = JSON.parse(localStorage.getItem(KEYS.tasks)) || []; }catch(e){ tasks = []; }
+    try{ timetable = JSON.parse(localStorage.getItem(KEYS.timetable)) || []; }catch(e){ timetable = []; }
+    try{ sessions = JSON.parse(localStorage.getItem(KEYS.sessions)) || []; }catch(e){ sessions = []; }
+  }
+  function saveTasks(){ localStorage.setItem(KEYS.tasks, JSON.stringify(tasks)); }
+  function saveTimetable(){ localStorage.setItem(KEYS.timetable, JSON.stringify(timetable)); }
+  function saveSessions(){ localStorage.setItem(KEYS.sessions, JSON.stringify(sessions)); }
+
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+  function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+  const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  /* ----------------------------------------------------------
+     1. DATE/TIME HELPERS
+     ---------------------------------------------------------- */
+  function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function dayDiff(a,b){ return Math.round((startOfDay(b)-startOfDay(a))/86400000); }
+  function dayLabel(dueDate, today){
+    const diff = dayDiff(today, dueDate);
+    if(diff < 0) return 'Overdue';
+    if(diff === 0) return 'Today';
+    if(diff === 1) return 'Tomorrow';
+    const weekday = WEEKDAYS[dueDate.getDay()];
+    return diff > 6 ? `${weekday}, ${MONTHS[dueDate.getMonth()]} ${dueDate.getDate()}` : weekday;
+  }
+  function dayHeadingDate(d){ return `${MONTHS[d.getMonth()]} ${d.getDate()}`; }
+  function fmtTime(dateStr){ return new Date(dateStr).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+  function fmtTime12(hhmm){
+    if(!hhmm) return '';
+    const [h,m] = hhmm.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = ((h+11)%12)+1;
+    return `${h12}:${String(m).padStart(2,'0')} ${period}`;
+  }
+  function defaultDueValue(){
+    const d = new Date(); d.setDate(d.getDate()+1); d.setHours(23,59,0,0);
+    const p = n=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  /* ============================================================
+     2. DEADLINES TAB
+     ============================================================ */
+  let currentFilter = 'active';
+
+  function urgencyColor(msLeft, done){
+    if(done) return 'var(--paper-dim)';
+    if(msLeft <= 0) return 'var(--red)';
+    if(msLeft < 1000*60*60*24) return 'var(--red)';
+    if(msLeft < 1000*60*60*24*3) return 'var(--amber)';
+    return 'var(--teal)';
+  }
+  function formatCountdown(ms, done){
+    if(done) return {main:'Done', sub:''};
+    if(ms <= 0) return {main:'Overdue', sub:'past due'};
+    const s = Math.floor(ms/1000);
+    const days = Math.floor(s/86400), hours = Math.floor((s%86400)/3600), mins = Math.floor((s%3600)/60), secs = s%60;
+    if(days>0) return {main:`${days}d ${String(hours).padStart(2,'0')}h ${String(mins).padStart(2,'0')}m`, sub:'left'};
+    return {main:`${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`, sub:'left'};
+  }
+
+  function renderCard(t, now){
+    const msLeft = new Date(t.due).getTime() - now;
+    const color = urgencyColor(msLeft, t.done);
+    const cd = formatCountdown(msLeft, t.done);
+    return `
+      <div class="card ${t.done?'done':''}" style="--urgency:${color}" data-id="${t.id}">
+        <div class="card-left">
+          <p class="subj">${escapeHtml(t.subject)} <span class="badge">${t.type}</span></p>
+          <p class="due-line">${t.note ? escapeHtml(t.note)+' · ' : ''}${fmtTime(t.due)}</p>
+        </div>
+        <div class="card-right">
+          <div class="countdown" style="color:${color}">${cd.main}<small>${cd.sub}</small></div>
+          <div class="card-actions">
+            <button class="icon-btn done-btn" title="${t.done?'Mark not done':'Mark done'}" data-action="toggle">${t.done?'↺':'✓'}</button>
+            <button class="icon-btn del-btn" title="Delete" data-action="delete">✕</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderDeadlines(){
+    const container = document.getElementById('listContainer');
+    const now = Date.now();
+    const today = new Date();
+
+    let visible = tasks.filter(t=>{
+      if(currentFilter==='active') return !t.done;
+      if(currentFilter==='done') return t.done;
+      return true;
+    });
+
+    if(visible.length===0){
+      container.innerHTML = `<div class="empty">
+        <p>${currentFilter==='done' ? "Nothing finished yet." : "Nothing on the clock. Add your first deadline."}</p>
+        ${currentFilter!=='done' ? '<button class="btn" onclick="document.getElementById(\'headerAction\').click()">+ New deadline</button>' : ''}
+      </div>`;
+      return;
+    }
+
+    if(currentFilter==='done'){
+      visible.sort((a,b)=> new Date(b.due)-new Date(a.due));
+      container.innerHTML = `<div class="grid">${visible.map(t=>renderCard(t,now)).join('')}</div>`;
+      return;
+    }
+
+    visible.sort((a,b)=> new Date(a.due)-new Date(b.due));
+    const groups = new Map();
+    visible.forEach(t=>{
+      const due = new Date(t.due);
+      const label = dayLabel(due, today);
+      if(!groups.has(label)) groups.set(label, {sortKey:startOfDay(due).getTime(), dueDate:due, items:[]});
+      groups.get(label).items.push(t);
+    });
+    const ordered = [...groups.keys()].sort((a,b)=>{
+      if(a==='Overdue') return -1; if(b==='Overdue') return 1;
+      return groups.get(a).sortKey - groups.get(b).sortKey;
+    });
+    container.innerHTML = ordered.map(label=>{
+      const g = groups.get(label);
+      const cls = label==='Overdue' ? 'overdue' : (label==='Today' ? 'today' : '');
+      return `<div class="day-group">
+        <h2 class="day-heading ${cls}">${label}<span class="day-heading-date">${dayHeadingDate(g.dueDate)}</span></h2>
+        <div class="grid">${g.items.map(t=>renderCard(t,now)).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('listContainer').addEventListener('click', (e)=>{
+    const btn = e.target.closest('[data-action]'); if(!btn) return;
+    const id = e.target.closest('.card').getAttribute('data-id');
+    const task = tasks.find(t=>t.id===id); if(!task) return;
+    if(btn.dataset.action==='toggle'){
+      task.done = !task.done;
+      // done → cancel its alarms; un-done → reschedule them if still upcoming
+      if(task.done) cancelNativeReminders(task); else scheduleNativeReminders(task);
+    } else if(btn.dataset.action==='delete'){
+      cancelNativeReminders(task);
+      tasks = tasks.filter(t=>t.id!==id);
+    }
+    saveTasks(); renderDeadlines(); renderStats();
+  });
+
+  document.getElementById('filters').addEventListener('click', (e)=>{
+    const chip = e.target.closest('.filter-chip'); if(!chip) return;
+    document.querySelectorAll('.filter-chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active'); currentFilter = chip.dataset.filter; renderDeadlines();
+  });
+
+  // ---- "New deadline" modal ----
+  const overlay = document.getElementById('overlay');
+  const subjectSelect = document.getElementById('subjectSelect');
+  const subjectCustom = document.getElementById('subjectCustom');
+  let selectedType = 'Quiz';
+
+  function openDeadlineModal(){
+    subjectSelect.value = 'COAL'; subjectCustom.value=''; subjectCustom.style.display='none';
+    document.getElementById('noteInput').value='';
+    document.getElementById('dueInput').value = defaultDueValue();
+    selectedType='Quiz';
+    document.querySelectorAll('#typeRow button').forEach(b=>b.classList.toggle('selected', b.dataset.type===selectedType));
+    overlay.classList.add('open');
+  }
+  document.getElementById('cancelBtn').addEventListener('click', ()=> overlay.classList.remove('open'));
+  overlay.addEventListener('click', (e)=>{ if(e.target===overlay) overlay.classList.remove('open'); });
+  subjectSelect.addEventListener('change', ()=>{
+    const isOther = subjectSelect.value==='__other__';
+    subjectCustom.style.display = isOther ? 'block' : 'none';
+    if(isOther) subjectCustom.focus();
+  });
+  document.getElementById('typeRow').addEventListener('click', (e)=>{
+    const b = e.target.closest('button'); if(!b) return;
+    selectedType = b.dataset.type;
+    document.querySelectorAll('#typeRow button').forEach(x=>x.classList.toggle('selected', x===b));
+  });
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    const subject = subjectSelect.value==='__other__' ? subjectCustom.value.trim() : subjectSelect.value;
+    const note = document.getElementById('noteInput').value.trim();
+    const due = document.getElementById('dueInput').value;
+    if(!subject || !due){ alert('Add a subject and a due date/time to save this deadline.'); return; }
+    const newTask = { id:uid(), subject, note, due, type:selectedType, done:false,
+                 createdAt:new Date().toISOString(), notified:{h24:false,h3:false,m30:false} };
+    tasks.push(newTask);
+    scheduleNativeReminders(newTask); // no-op in a plain browser, real alarms in the compiled app
+    saveTasks(); overlay.classList.remove('open'); renderDeadlines();
+  });
+
+  /* ============================================================
+     3. NOTIFICATIONS
+     ------------------------------------------------------------
+     Two paths, and the app picks whichever applies automatically:
+
+     A) NATIVE (this file compiled into the Android app via Capacitor):
+        Uses @capacitor/local-notifications, which schedules real
+        OS-level alarms (Android's AlarmManager). These fire at the
+        exact time even if the app is fully closed and the phone has
+        no internet — same mechanism the Clock app uses.
+
+     B) BROWSER (this file just opened in a normal browser/PWA):
+        Falls back to the old web Notification API, which only fires
+        while the tab/app is open (foreground or background) — kept
+        here so the app still behaves sensibly if you ever open it
+        as a plain webpage instead of the compiled app.
+     ============================================================ */
+
+  const isNativeApp = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+
+  // turns a task id string into a stable small integer (local-notifications needs numeric ids)
+  function hashId(str){
+    let hash = 0;
+    for(let i=0;i<str.length;i++){ hash = (hash*31 + str.charCodeAt(i)) | 0; }
+    return Math.abs(hash) % 1000000;
+  }
+
+  // --- A) native: schedule real alarms for a task's 24h/3h/30min reminders ---
+  async function scheduleNativeReminders(t){
+    if(!isNativeApp) return;
+    const due = new Date(t.due).getTime();
+    const base = hashId(t.id);
+    const offsets = [
+      {ms:24*60*60*1000, label:'24 hours', suffix:0},
+      {ms:3*60*60*1000,  label:'3 hours',  suffix:1},
+      {ms:30*60*1000,    label:'30 minutes',suffix:2}
+    ];
+    const notifications = offsets
+      .map(o => ({ ...o, at: due - o.ms }))
+      .filter(o => o.at > Date.now())
+      .map(o => ({
+        id: base*10 + o.suffix,
+        title: `Due in ${o.label}`,
+        body: `${t.subject} — ${t.type}`,
+        schedule: { at: new Date(o.at) }
+      }));
+    if(notifications.length){
+      await Capacitor.Plugins.LocalNotifications.schedule({ notifications });
+    }
+  }
+  // cancel a task's three reminder slots (used on delete, or when marked done)
+  async function cancelNativeReminders(t){
+    if(!isNativeApp) return;
+    const base = hashId(t.id);
+    await Capacitor.Plugins.LocalNotifications.cancel({
+      notifications: [0,1,2].map(s => ({ id: base*10+s }))
+    });
+  }
+
+  // --- B) browser fallback: web Notification API, only while open ---
+  const notifBanner = document.getElementById('notifBanner');
+  function refreshNotifBanner(){
+    if(isNativeApp || !('Notification' in window)){ notifBanner.style.display='none'; return; }
+    notifBanner.style.display = Notification.permission==='granted' ? 'none' : 'flex';
+  }
+  document.getElementById('enableNotifBtn').addEventListener('click', async ()=>{
+    if(!('Notification' in window)){ alert('This browser does not support notifications.'); return; }
+    await Notification.requestPermission();
+    refreshNotifBanner();
+  });
+  function fireNotification(title, body, tag){
+    if(isNativeApp) return; // native path uses scheduled alarms instead, see above
+    if(!('Notification' in window) || Notification.permission!=='granted') return;
+    if(navigator.serviceWorker && navigator.serviceWorker.controller){
+      navigator.serviceWorker.controller.postMessage({type:'SHOW_NOTIFICATION', title, body, tag});
+    }else{
+      new Notification(title, {body, tag});
+    }
+  }
+  function checkReminders(){
+    if(isNativeApp) return; // native reminders are pre-scheduled as real alarms, no polling needed
+    const now = Date.now();
+    let changed = false;
+    tasks.forEach(t=>{
+      if(t.done) return;
+      const msLeft = new Date(t.due).getTime() - now;
+      if(!t.notified) t.notified = {h24:false,h3:false,m30:false};
+      if(msLeft <= 1000*60*60*24 && msLeft > 0 && !t.notified.h24){
+        fireNotification('Due in 24 hours', `${t.subject} — ${t.type}`, t.id+'-24h'); t.notified.h24=true; changed=true;
+      }
+      if(msLeft <= 1000*60*60*3 && msLeft > 0 && !t.notified.h3){
+        fireNotification('Due in 3 hours', `${t.subject} — ${t.type}`, t.id+'-3h'); t.notified.h3=true; changed=true;
+      }
+      if(msLeft <= 1000*60*30 && msLeft > 0 && !t.notified.m30){
+        fireNotification('Due in 30 minutes!', `${t.subject} — ${t.type}`, t.id+'-30m'); t.notified.m30=true; changed=true;
+      }
+    });
+    if(changed) saveTasks();
+  }
+
+  /* ============================================================
+     4. TIMETABLE TAB
+     ============================================================ */
+  const TT_DAY_ORDER = [1,2,3,4,5,6,0]; // Monday..Sunday
+
+  function renderTimetable(){
+    const container = document.getElementById('timetableContainer');
+    container.innerHTML = TT_DAY_ORDER.map(dayNum=>{
+      const classes = timetable.filter(c=>Number(c.day)===dayNum).sort((a,b)=> a.start.localeCompare(b.start));
+      const rows = classes.length
+        ? classes.map(c=>`
+            <div class="class-row" data-id="${c.id}">
+              <div class="info">
+                <p class="subj-name">${escapeHtml(c.subject)}</p>
+                <p class="meta">${fmtTime12(c.start)} – ${fmtTime12(c.end)}${c.location ? ' · '+escapeHtml(c.location) : ''}</p>
+              </div>
+              <button class="icon-btn del-btn" title="Delete" data-action="deleteClass">✕</button>
+            </div>`).join('')
+        : `<p class="due-line" style="opacity:.6;">No classes.</p>`;
+      return `<div>
+        <h2 class="day-col-heading">${WEEKDAYS[dayNum]}</h2>
+        ${rows}
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('timetableContainer').addEventListener('click', (e)=>{
+    const btn = e.target.closest('[data-action="deleteClass"]'); if(!btn) return;
+    const id = e.target.closest('.class-row').getAttribute('data-id');
+    timetable = timetable.filter(c=>c.id!==id);
+    saveTimetable(); renderTimetable();
+  });
+
+  // ---- "New class" modal ----
+  const classOverlay = document.getElementById('classOverlay');
+  const classSubjectSelect = document.getElementById('classSubjectSelect');
+  const classSubjectCustom = document.getElementById('classSubjectCustom');
+
+  function openClassModal(){
+    classSubjectSelect.value='COAL'; classSubjectCustom.value=''; classSubjectCustom.style.display='none';
+    document.getElementById('classDay').value='1';
+    document.getElementById('classStart').value='09:00';
+    document.getElementById('classEnd').value='10:00';
+    document.getElementById('classLocation').value='';
+    classOverlay.classList.add('open');
+  }
+  document.getElementById('classCancelBtn').addEventListener('click', ()=> classOverlay.classList.remove('open'));
+  classOverlay.addEventListener('click', (e)=>{ if(e.target===classOverlay) classOverlay.classList.remove('open'); });
+  classSubjectSelect.addEventListener('change', ()=>{
+    const isOther = classSubjectSelect.value==='__other__';
+    classSubjectCustom.style.display = isOther ? 'block' : 'none';
+    if(isOther) classSubjectCustom.focus();
+  });
+  document.getElementById('classSaveBtn').addEventListener('click', ()=>{
+    const subject = classSubjectSelect.value==='__other__' ? classSubjectCustom.value.trim() : classSubjectSelect.value;
+    const day = document.getElementById('classDay').value;
+    const start = document.getElementById('classStart').value;
+    const end = document.getElementById('classEnd').value;
+    const location = document.getElementById('classLocation').value.trim();
+    if(!subject || !start || !end){ alert('Add a subject, start time and end time.'); return; }
+    timetable.push({id:uid(), subject, day, start, end, location});
+    saveTimetable(); classOverlay.classList.remove('open'); renderTimetable();
+  });
+
+  /* ============================================================
+     5. FOCUS TIMER TAB
+     ============================================================ */
+  let focusTotalSec = 25*60;
+  let focusRemaining = 25*60;
+  let focusTicking = null;
+  let focusRunning = false;
+
+  function renderFocusDisplay(){
+    const mins = Math.floor(focusRemaining/60), secs = focusRemaining%60;
+    document.getElementById('focusTime').textContent = `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+    const pct = Math.round(((focusTotalSec-focusRemaining)/focusTotalSec)*100);
+    document.getElementById('focusRing').style.setProperty('--pct', pct);
+  }
+
+  document.getElementById('presetRow').addEventListener('click', (e)=>{
+    const b = e.target.closest('button'); if(!b || focusRunning) return;
+    document.querySelectorAll('#presetRow button').forEach(x=>x.classList.toggle('selected', x===b));
+    focusTotalSec = Number(b.dataset.mins)*60;
+    focusRemaining = focusTotalSec;
+    renderFocusDisplay();
+  });
+
+  document.getElementById('focusStartBtn').addEventListener('click', ()=>{
+    focusRunning = true;
+    document.getElementById('focusStartBtn').style.display='none';
+    document.getElementById('focusPauseBtn').style.display='inline-block';
+    focusTicking = setInterval(()=>{
+      focusRemaining--;
+      if(focusRemaining <= 0){
+        clearInterval(focusTicking); focusTicking=null; focusRunning=false;
+        focusRemaining = 0; renderFocusDisplay();
+        logFocusSession(focusTotalSec);
+        fireNotification('Focus session done', `Nice work on ${document.getElementById('focusSubject').value}.`, 'focus-done');
+        document.getElementById('focusStartBtn').style.display='inline-block';
+        document.getElementById('focusPauseBtn').style.display='none';
+        focusRemaining = focusTotalSec; renderFocusDisplay();
+        return;
+      }
+      renderFocusDisplay();
+    }, 1000);
+  });
+  document.getElementById('focusPauseBtn').addEventListener('click', ()=>{
+    clearInterval(focusTicking); focusTicking=null; focusRunning=false;
+    document.getElementById('focusStartBtn').style.display='inline-block';
+    document.getElementById('focusPauseBtn').style.display='none';
+    // log whatever time was actually completed if they stop partway
+    const elapsed = focusTotalSec - focusRemaining;
+    if(elapsed >= 60) logFocusSession(elapsed);
+  });
+  document.getElementById('focusResetBtn').addEventListener('click', ()=>{
+    clearInterval(focusTicking); focusTicking=null; focusRunning=false;
+    document.getElementById('focusStartBtn').style.display='inline-block';
+    document.getElementById('focusPauseBtn').style.display='none';
+    focusRemaining = focusTotalSec; renderFocusDisplay();
+  });
+
+  function logFocusSession(seconds){
+    const subject = document.getElementById('focusSubject').value;
+    sessions.push({id:uid(), subject, minutes:Math.round(seconds/60), completedAt:new Date().toISOString()});
+    saveSessions();
+    document.getElementById('sessionLog').textContent = `Logged ${Math.round(seconds/60)} min on ${subject}.`;
+    renderStats();
+  }
+
+  /* ============================================================
+     6. STATS TAB
+     ============================================================ */
+  function renderStats(){
+    const doneTasks = tasks.filter(t=>t.done);
+    const onTime = doneTasks.filter(t=> new Date(t.due).getTime() >= new Date(t.createdAt).getTime()); // completed at all counts as on record; simple proxy
+    const weekAgo = Date.now() - 7*86400000;
+    const weekSessions = sessions.filter(s=> new Date(s.completedAt).getTime() >= weekAgo);
+    const totalMinutesWeek = weekSessions.reduce((sum,s)=>sum+s.minutes,0);
+
+    document.getElementById('statCards').innerHTML = `
+      <div class="stat-card"><div class="num">${doneTasks.length}</div><div class="label">Tasks completed</div></div>
+      <div class="stat-card"><div class="num">${tasks.filter(t=>!t.done).length}</div><div class="label">Still pending</div></div>
+      <div class="stat-card"><div class="num">${totalMinutesWeek}</div><div class="label">Focus minutes (7 days)</div></div>
+      <div class="stat-card"><div class="num">${weekSessions.length}</div><div class="label">Focus sessions (7 days)</div></div>
+    `;
+
+    const bySubject = {};
+    weekSessions.forEach(s=>{ bySubject[s.subject] = (bySubject[s.subject]||0) + s.minutes; });
+    const maxMin = Math.max(1, ...Object.values(bySubject));
+    const entries = Object.entries(bySubject).sort((a,b)=>b[1]-a[1]);
+    document.getElementById('subjectBars').innerHTML = entries.length
+      ? entries.map(([subj,min])=>`
+          <div class="bar-row">
+            <div class="bar-label">${escapeHtml(subj)}</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((min/maxMin)*100)}%"></div></div>
+            <div class="bar-val">${min}m</div>
+          </div>`).join('')
+      : `<p class="due-line" style="opacity:.6;">No focus sessions logged yet this week.</p>`;
+  }
+
+  /* ============================================================
+     7. NAVIGATION (bottom tab bar + header button per tab)
+     ============================================================ */
+  const TAB_META = {
+    deadlines: {title:'Deadline Desk', subtitle:'Every quiz, assignment, and homework you\'ve got — with a clock counting down.', action:'+ New deadline'},
+    timetable: {title:'Weekly Timetable', subtitle:'Your recurring classes, laid out day by day.', action:'+ New class'},
+    focus:     {title:'Focus Timer', subtitle:'Pick a subject, run the clock, and log the time you actually studied.', action:null},
+    stats:     {title:'Stats', subtitle:'How much you\'re finishing, and where your study time is going.', action:null}
+  };
+
+  function switchTab(name){
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('panel-'+name).classList.add('active');
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.panel===name));
+    const meta = TAB_META[name];
+    document.getElementById('pageTitle').textContent = meta.title;
+    document.getElementById('pageSubtitle').textContent = meta.subtitle;
+    const headerBtn = document.getElementById('headerAction');
+    headerBtn.style.display = meta.action ? 'inline-block' : 'none';
+    headerBtn.textContent = meta.action || '';
+  }
+  document.getElementById('tabbar').addEventListener('click', (e)=>{
+    const btn = e.target.closest('.tab-btn'); if(!btn) return;
+    switchTab(btn.dataset.panel);
+  });
+  document.getElementById('headerAction').addEventListener('click', ()=>{
+    const active = document.querySelector('.tab-btn.active').dataset.panel;
+    if(active==='deadlines') openDeadlineModal();
+    else if(active==='timetable') openClassModal();
+  });
+
+  /* ============================================================
+     8. INIT
+     ============================================================ */
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(()=>{
+      // registration silently fails on file:// — app still works, just without
+      // offline caching / background-tab notification support until it's hosted.
+      // (Irrelevant in the compiled native app, which uses real alarms instead.)
+    });
+  }
+
+  loadAll();
+  renderDeadlines();
+  renderTimetable();
+  renderFocusDisplay();
+  renderStats();
+  refreshNotifBanner();
+
+  if(isNativeApp){
+    // ask for the OS-level alarm/notification permission once, then
+    // (re)schedule every pending task's alarms — covers first install
+    // and re-opening the app after it was closed.
+    Capacitor.Plugins.LocalNotifications.requestPermissions().then(()=>{
+      tasks.filter(t=>!t.done).forEach(scheduleNativeReminders);
+    });
+  }
+
+  setInterval(()=>{ renderDeadlines(); checkReminders(); }, 1000);
+
+})();
+</script>
+</body>
+</html>

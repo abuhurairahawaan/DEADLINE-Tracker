@@ -1,0 +1,6 @@
+{
+  "appId": "com.deadlinedesk.app",
+  "appName": "Deadline Desk",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
