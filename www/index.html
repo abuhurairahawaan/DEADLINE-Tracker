@@ -40,6 +40,7 @@ body{
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:24px;flex-wrap:wrap;}
 h1{font-family:'Fraunces',serif;font-weight:600;font-size:clamp(26px,4vw,36px);margin:0 0 4px;letter-spacing:-0.01em;}
 header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-height:1.5;}
+.credit-line{margin-top:6px !important;font-size:11px !important;color:var(--paper-dim);opacity:.6;letter-spacing:.02em;}
 .btn{
   background:var(--teal); color:#0E211E; border:none; font-family:'Inter',sans-serif;
   font-weight:600; font-size:14px; padding:11px 18px; border-radius:8px; cursor:pointer;
@@ -105,7 +106,11 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
 .card.done .card-left .subj{text-decoration:line-through;}
 .card-left{min-width:0;}
 .subj{font-family:'Fraunces',serif;font-weight:600;font-size:18px;margin:0 0 4px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
-.badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:100px;background:var(--panel-hi);color:var(--paper-dim);border:1px solid var(--line);}
+.badge{font-size:11px;font-weight:700;padding:2px 10px;border-radius:100px;background:var(--panel-hi);color:var(--paper-dim);border:1px solid var(--line);}
+/* filled color per task type — edit these three if you want different colors */
+.badge-quiz{background:var(--red);border-color:var(--red);color:#2A0E0B;}
+.badge-assignment{background:var(--amber);border-color:var(--amber);color:#2E2208;}
+.badge-homework{background:var(--teal);border-color:var(--teal);color:#0E211E;}
 .due-line{font-size:13px;color:var(--paper-dim);margin:0;}
 .card-right{display:flex;align-items:center;gap:16px;flex-shrink:0;}
 .countdown{font-family:'JetBrains Mono',monospace;font-size:21px;font-weight:600;color:var(--urgency,var(--teal));min-width:140px;text-align:right;}
@@ -118,6 +123,7 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
 .icon-btn:hover{border-color:var(--paper-dim);color:var(--paper);}
 .icon-btn.done-btn:hover{border-color:var(--teal);color:var(--teal);}
 .icon-btn.del-btn:hover{border-color:var(--red);color:var(--red);}
+.icon-btn.edit-btn:hover{border-color:var(--amber);color:var(--amber);}
 
 .empty{text-align:center;padding:60px 20px;color:var(--paper-dim);border:1px dashed var(--line);border-radius:12px;}
 .empty p{margin:0 0 16px;font-size:14px;}
@@ -217,6 +223,7 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     <div>
       <h1 id="pageTitle">Deadline Desk</h1>
       <p id="pageSubtitle">Every quiz, assignment, and homework you've got — with a clock counting down so nothing sneaks up on you.</p>
+      <p class="credit-line">Built by Abu Hurairah Awan · 25L-2535</p>
     </div>
     <button class="btn" id="headerAction">+ New deadline</button>
   </header>
@@ -466,6 +473,14 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     return {main:`${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`, sub:'left'};
   }
 
+  // maps a task type to its badge color class — edit here if you rename/add types
+  function badgeClass(type){
+    if(type==='Quiz') return 'badge-quiz';
+    if(type==='Assignment') return 'badge-assignment';
+    if(type==='Homework') return 'badge-homework';
+    return '';
+  }
+
   function renderCard(t, now){
     const msLeft = new Date(t.due).getTime() - now;
     const color = urgencyColor(msLeft, t.done);
@@ -473,12 +488,13 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     return `
       <div class="card ${t.done?'done':''}" style="--urgency:${color}" data-id="${t.id}">
         <div class="card-left">
-          <p class="subj">${escapeHtml(t.subject)} <span class="badge">${t.type}</span></p>
+          <p class="subj">${escapeHtml(t.subject)} <span class="badge ${badgeClass(t.type)}">${t.type}</span></p>
           <p class="due-line">${t.note ? escapeHtml(t.note)+' · ' : ''}${fmtTime(t.due)}</p>
         </div>
         <div class="card-right">
           <div class="countdown" style="color:${color}">${cd.main}<small>${cd.sub}</small></div>
           <div class="card-actions">
+            <button class="icon-btn edit-btn" title="Edit" data-action="edit">✎</button>
             <button class="icon-btn done-btn" title="${t.done?'Mark not done':'Mark done'}" data-action="toggle">${t.done?'↺':'✓'}</button>
             <button class="icon-btn del-btn" title="Delete" data-action="delete">✕</button>
           </div>
@@ -544,6 +560,9 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     } else if(btn.dataset.action==='delete'){
       cancelNativeReminders(task);
       tasks = tasks.filter(t=>t.id!==id);
+    } else if(btn.dataset.action==='edit'){
+      openDeadlineModal(task); // same modal, pre-filled — see "edit mode" below
+      return; // don't save/re-render yet, nothing changed until they hit Save
     }
     saveTasks(); renderDeadlines(); renderStats();
   });
@@ -554,17 +573,37 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     chip.classList.add('active'); currentFilter = chip.dataset.filter; renderDeadlines();
   });
 
-  // ---- "New deadline" modal ----
+  // ---- "New deadline" / "Edit deadline" modal (same form, two modes) ----
   const overlay = document.getElementById('overlay');
   const subjectSelect = document.getElementById('subjectSelect');
   const subjectCustom = document.getElementById('subjectCustom');
+  const modalHeading = overlay.querySelector('.modal h2');
+  const saveBtnEl = document.getElementById('saveBtn');
   let selectedType = 'Quiz';
+  let editingTaskId = null; // null = adding a new deadline; otherwise the task being edited
 
-  function openDeadlineModal(){
-    subjectSelect.value = 'COAL'; subjectCustom.value=''; subjectCustom.style.display='none';
-    document.getElementById('noteInput').value='';
-    document.getElementById('dueInput').value = defaultDueValue();
-    selectedType='Quiz';
+  // pass a task to edit it; call with nothing to add a fresh one
+  function openDeadlineModal(taskToEdit){
+    editingTaskId = taskToEdit ? taskToEdit.id : null;
+
+    if(taskToEdit){
+      modalHeading.textContent = 'Edit deadline';
+      saveBtnEl.textContent = 'Save changes';
+      const knownCourse = ['COAL','Data Structures','Intro to Data Science','Linear Algebra','UHQII'].includes(taskToEdit.subject);
+      subjectSelect.value = knownCourse ? taskToEdit.subject : '__other__';
+      subjectCustom.value = knownCourse ? '' : taskToEdit.subject;
+      subjectCustom.style.display = knownCourse ? 'none' : 'block';
+      document.getElementById('noteInput').value = taskToEdit.note || '';
+      document.getElementById('dueInput').value = taskToEdit.due;
+      selectedType = taskToEdit.type;
+    }else{
+      modalHeading.textContent = 'New deadline';
+      saveBtnEl.textContent = 'Save deadline';
+      subjectSelect.value = 'COAL'; subjectCustom.value=''; subjectCustom.style.display='none';
+      document.getElementById('noteInput').value='';
+      document.getElementById('dueInput').value = defaultDueValue();
+      selectedType='Quiz';
+    }
     document.querySelectorAll('#typeRow button').forEach(b=>b.classList.toggle('selected', b.dataset.type===selectedType));
     overlay.classList.add('open');
   }
@@ -585,10 +624,23 @@ header p{margin:0;color:var(--paper-dim);font-size:13px;max-width:44ch;line-heig
     const note = document.getElementById('noteInput').value.trim();
     const due = document.getElementById('dueInput').value;
     if(!subject || !due){ alert('Add a subject and a due date/time to save this deadline.'); return; }
-    const newTask = { id:uid(), subject, note, due, type:selectedType, done:false,
-                 createdAt:new Date().toISOString(), notified:{h24:false,h3:false,m30:false} };
-    tasks.push(newTask);
-    scheduleNativeReminders(newTask); // no-op in a plain browser, real alarms in the compiled app
+
+    if(editingTaskId){
+      // ---- EDIT MODE: update the existing task in place ----
+      const t = tasks.find(x=>x.id===editingTaskId);
+      if(t){
+        cancelNativeReminders(t); // old alarms (old due time) no longer apply
+        t.subject = subject; t.note = note; t.due = due; t.type = selectedType;
+        t.notified = {h24:false,h3:false,m30:false}; // reset so updated due time re-reminds properly
+        if(!t.done) scheduleNativeReminders(t);
+      }
+    }else{
+      // ---- ADD MODE: create a brand new task ----
+      const newTask = { id:uid(), subject, note, due, type:selectedType, done:false,
+                   createdAt:new Date().toISOString(), notified:{h24:false,h3:false,m30:false} };
+      tasks.push(newTask);
+      scheduleNativeReminders(newTask); // no-op in a plain browser, real alarms in the compiled app
+    }
     saveTasks(); overlay.classList.remove('open'); renderDeadlines();
   });
 
